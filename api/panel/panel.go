@@ -24,10 +24,23 @@ type Client struct {
 	NodeType         string
 	NodeId           int
 	nodeEtag         string
+	syncClient       *resty.Client // long-poll node sync, own timeout
+	syncConfigTag    string
+	syncUsersTag     string
 	userEtag         string
 	responseBodyHash string
 	UserList         *UserListBody
 	AliveMap         *AliveMap
+}
+
+// ResetCache drops the cached ETags so the next calls fetch the full node info and user
+// list; a controller (re)start needs both even if the panel has not changed.
+func (c *Client) ResetCache() {
+	c.nodeEtag = ""
+	c.userEtag = ""
+	c.syncConfigTag = ""
+	c.syncUsersTag = ""
+	c.responseBodyHash = ""
 }
 
 func New(c *conf.ApiConfig) (*Client, error) {
@@ -75,13 +88,26 @@ func New(c *conf.ApiConfig) (*Client, error) {
 		return nil, fmt.Errorf("unsupported Node type: %s", c.NodeType)
 	}
 	// set params
-	client.SetQueryParams(map[string]string{
+	params := map[string]string{
 		"node_type": c.NodeType,
 		"node_id":   strconv.Itoa(c.NodeID),
 		"token":     c.Key,
-	})
+	}
+	client.SetQueryParams(params)
+	// Node sync long-polls for up to syncWait, so it gets its own client with a longer
+	// timeout and no automatic retries (the controller retries with backoff).
+	var syncClient *resty.Client
+	if c.APISendIP != "" {
+		syncClient = resty.NewWithLocalAddr(&net.TCPAddr{IP: net.ParseIP(c.APISendIP)})
+	} else {
+		syncClient = resty.New()
+	}
+	syncClient.SetTimeout(syncWait + 30*time.Second)
+	syncClient.SetBaseURL(c.APIHost)
+	syncClient.SetQueryParams(params)
 	return &Client{
-		client:    client,
+		client:     client,
+		syncClient: syncClient,
 		Token:     c.Key,
 		APIHost:   c.APIHost,
 		APISendIP: c.APISendIP,

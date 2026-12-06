@@ -1,6 +1,8 @@
 package node
 
 import (
+	"context"
+	"sync"
 	"errors"
 	"fmt"
 
@@ -26,6 +28,9 @@ type Controller struct {
 	renewCertPeriodic         *task.Task
 	dynamicSpeedLimitPeriodic *task.Task
 	onlineIpReportPeriodic    *task.Task
+	legacyMu                  sync.Mutex
+	syncCancel                context.CancelFunc
+	syncDone                  chan struct{}
 	*conf.Options
 }
 
@@ -41,8 +46,9 @@ func NewController(server vCore.Core, api *panel.Client, config *conf.Options) *
 
 // Start implement the Start() function of the service interface
 func (c *Controller) Start() error {
-	// First fetch Node Info
+	// First fetch Node Info (always in full: a retry after a failed start must not get 304s)
 	var err error
+	c.apiClient.ResetCache()
 	node, err := c.apiClient.GetNodeInfo()
 	if err != nil {
 		return fmt.Errorf("get node info error: %s", err)
@@ -104,6 +110,7 @@ func (c *Controller) Start() error {
 
 // Close implement the Close() function of the service interface
 func (c *Controller) Close() error {
+	c.stopSync()
 	limiter.DeleteLimiter(c.tag)
 	if c.nodeInfoMonitorPeriodic != nil {
 		c.nodeInfoMonitorPeriodic.Close()
@@ -127,6 +134,8 @@ func (c *Controller) Close() error {
 	return nil
 }
 
+// buildNodeTag names the node's inbound "<type>-<id>" (e.g. anytls-180). The name is used by
+// mihomo IN-NAME rules, whose payload splits on "/", so it must not contain the panel URL.
 func (c *Controller) buildNodeTag(node *panel.NodeInfo) string {
-	return fmt.Sprintf("[%s]-%s:%d", c.apiClient.APIHost, node.Type, node.Id)
+	return fmt.Sprintf("%s-%d", node.Type, node.Id)
 }

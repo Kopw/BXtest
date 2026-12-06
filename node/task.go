@@ -1,6 +1,7 @@
 package node
 
 import (
+	"context"
 	"time"
 
 	"github.com/InazumaV/V2bX/api/panel"
@@ -11,21 +12,11 @@ import (
 )
 
 func (c *Controller) startTasks(node *panel.NodeInfo) {
-	// fetch node info task
-	c.nodeInfoMonitorPeriodic = &task.Task{
-		Interval: node.PullInterval,
-		Execute:  c.nodeInfoMonitor,
-	}
-	// fetch user list task
-	c.userReportPeriodic = &task.Task{
-		Interval: node.PushInterval,
-		Execute:  c.reportUserTrafficTask,
-	}
-	log.WithField("tag", c.tag).Info("Start monitor node status")
-	// delay to start nodeInfoMonitor
-	_ = c.nodeInfoMonitorPeriodic.Start(false)
-	log.WithField("tag", c.tag).Info("Start report node status")
-	_ = c.userReportPeriodic.Start(false)
+	// Keep in step with the panel through long-polling node syncs (falls back to the
+	// separate pull/push tasks when the panel lacks the sync endpoint).
+	ctx, cancel := context.WithCancel(context.Background())
+	c.syncCancel, c.syncDone = cancel, make(chan struct{})
+	go c.runSync(ctx)
 	if node.Security == panel.Tls {
 		switch c.CertConfig.CertMode {
 		case "none", "", "file", "self":
@@ -77,6 +68,14 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 		}).Error("Get alive list failed")
 		return nil
 	}
+	c.applyPanelState(newN, newU, newA)
+	return nil
+}
+
+// applyPanelState applies a changed node config (newN != nil), a changed user list
+// (non-empty newU) and the alive counts, whether they came from the legacy calls or a sync.
+func (c *Controller) applyPanelState(newN *panel.NodeInfo, newU []panel.UserInfo, newA map[int]int) {
+	var err error
 	if newN != nil {
 		c.info = newN
 		// nodeInfo changed
@@ -92,7 +91,7 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 				"tag": c.tag,
 				"err": err,
 			}).Panic("Delete node failed")
-			return nil
+			return
 		}
 
 		// Update limiter
@@ -115,7 +114,7 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 				"tag": c.tag,
 				"err": err,
 			}).Error("Update Rule failed")
-			return nil
+			return
 		}
 
 		// check cert
@@ -126,7 +125,7 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 					"tag": c.tag,
 					"err": err,
 				}).Error("Request cert failed")
-				return nil
+				return
 			}
 		}
 		// add new node
@@ -136,7 +135,7 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 				"tag": c.tag,
 				"err": err,
 			}).Panic("Add node failed")
-			return nil
+			return
 		}
 		_, err = c.server.AddUsers(&vCore.AddUsersParams{
 			Tag:      c.tag,
@@ -148,16 +147,16 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 				"tag": c.tag,
 				"err": err,
 			}).Error("Add users failed")
-			return nil
+			return
 		}
 		// Check interval
-		if c.nodeInfoMonitorPeriodic.Interval != newN.PullInterval &&
+		if c.nodeInfoMonitorPeriodic != nil && c.nodeInfoMonitorPeriodic.Interval != newN.PullInterval &&
 			newN.PullInterval != 0 {
 			c.nodeInfoMonitorPeriodic.Interval = newN.PullInterval
 			c.nodeInfoMonitorPeriodic.Close()
 			_ = c.nodeInfoMonitorPeriodic.Start(false)
 		}
-		if c.userReportPeriodic.Interval != newN.PushInterval &&
+		if c.userReportPeriodic != nil && c.userReportPeriodic.Interval != newN.PushInterval &&
 			newN.PushInterval != 0 {
 			c.userReportPeriodic.Interval = newN.PushInterval
 			c.userReportPeriodic.Close()
@@ -165,7 +164,7 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 		}
 		log.WithField("tag", c.tag).Infof("Added %d new users", len(c.userList))
 		// exit
-		return nil
+		return
 	}
 	// update alive list
 	if newA != nil {
@@ -173,7 +172,7 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 	}
 	// node no changed, check users
 	if len(newU) == 0 {
-		return nil
+		return
 	}
 	deleted, added := compareUserList(c.userList, newU)
 	if len(deleted) > 0 {
@@ -184,7 +183,7 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 				"tag": c.tag,
 				"err": err,
 			}).Error("Delete users failed")
-			return nil
+			return
 		}
 	}
 	if len(added) > 0 {
@@ -199,7 +198,7 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 				"tag": c.tag,
 				"err": err,
 			}).Error("Add users failed")
-			return nil
+			return
 		}
 	}
 	if len(added) > 0 || len(deleted) > 0 {
@@ -210,7 +209,7 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 				"tag": c.tag,
 				"err": err,
 			}).Error("limiter users failed")
-			return nil
+			return
 		}
 		// clear traffic record
 		if c.LimitConfig.EnableDynamicSpeedLimit {
@@ -224,7 +223,6 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 		log.WithField("tag", c.tag).
 			Infof("%d user deleted, %d user added", len(deleted), len(added))
 	}
-	return nil
 }
 
 func (c *Controller) SpeedChecker() error {
@@ -238,4 +236,8 @@ func (c *Controller) SpeedChecker() error {
 		}
 	}
 	return nil
+}
+
+func newTask(interval time.Duration, f func() error) *task.Task {
+	return &task.Task{Interval: interval, Execute: f}
 }

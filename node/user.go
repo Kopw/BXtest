@@ -22,35 +22,13 @@ func (c *Controller) reportUserTrafficTask() (err error) {
 		}
 	}
 
-	if onlineDevice, err := c.limiter.GetOnlineDevice(); err != nil {
-		log.Print(err)
-	} else if len(*onlineDevice) > 0 {
-		// Only report user has traffic > 100kb to allow ping test
-		var result []panel.OnlineUser
-		var nocountUID = make(map[int]struct{})
-		for _, traffic := range userTraffic {
-			total := traffic.Upload + traffic.Download
-			if total < int64(c.Options.DeviceOnlineMinTraffic*1000) {
-				nocountUID[traffic.UID] = struct{}{}
-			}
-		}
-		for _, online := range *onlineDevice {
-			if _, ok := nocountUID[online.UID]; !ok {
-				result = append(result, online)
-			}
-		}
-		data := make(map[int][]string)
-		for _, onlineuser := range result {
-			// json structure: { UID1:["ip1","ip2"],UID2:["ip3","ip4"] }
-			data[onlineuser.UID] = append(data[onlineuser.UID], onlineuser.IP)
-		}
+	if data := c.onlineUsers(userTraffic); len(data) > 0 {
 		if err = c.apiClient.ReportNodeOnlineUsers(&data); err != nil {
 			log.WithFields(log.Fields{
 				"tag": c.tag,
 				"err": err,
 			}).Info("Report online users failed")
 		} else {
-			log.WithField("tag", c.tag).Infof("Total %d online users, %d Reported", len(*onlineDevice), len(result))
 			log.WithField("tag", c.tag).Debugf("Online users: %+v", data)
 		}
 	}
@@ -80,4 +58,30 @@ func compareUserList(old, new []panel.UserInfo) (deleted, added []panel.UserInfo
 	}
 
 	return deleted, added
+}
+
+// onlineUsers returns {uid: [ip, ...]} of the users online on this node, leaving out users
+// whose traffic in this report is below DeviceOnlineMinTraffic (so ping tests do not count).
+func (c *Controller) onlineUsers(userTraffic []panel.UserTraffic) map[int][]string {
+	onlineDevice, err := c.limiter.GetOnlineDevice()
+	if err != nil {
+		log.Print(err)
+		return nil
+	}
+	if len(*onlineDevice) == 0 {
+		return nil
+	}
+	nocount := make(map[int]struct{})
+	for _, t := range userTraffic {
+		if t.Upload+t.Download < c.Options.DeviceOnlineMinTraffic*1000 {
+			nocount[t.UID] = struct{}{}
+		}
+	}
+	data := make(map[int][]string)
+	for _, online := range *onlineDevice {
+		if _, skip := nocount[online.UID]; !skip {
+			data[online.UID] = append(data[online.UID], online.IP)
+		}
+	}
+	return data
 }
