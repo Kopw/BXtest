@@ -40,6 +40,9 @@ func New(c *conf.ApiConfig) (*Client, error) {
 		client = resty.New()
 	}
 	client.SetRetryCount(3)
+	// Space the retries out: back-to-back retries within ~100ms all fail together on a brief network hiccup.
+	client.SetRetryWaitTime(time.Second)
+	client.SetRetryMaxWaitTime(10 * time.Second)
 	if c.Timeout > 0 {
 		client.SetTimeout(time.Duration(c.Timeout) * time.Second)
 	} else {
