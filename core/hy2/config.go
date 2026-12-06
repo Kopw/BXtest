@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/apernet/hysteria/extras/v2/masq"
 	"github.com/apernet/hysteria/extras/v2/obfs"
 	"github.com/apernet/hysteria/extras/v2/outbounds"
+	"github.com/apernet/hysteria/extras/v2/outbounds/acl"
 	"github.com/apernet/hysteria/extras/v2/sniff"
 	eUtils "github.com/apernet/hysteria/extras/v2/utils"
 	"go.uber.org/zap"
@@ -54,64 +56,6 @@ const (
 	defaultMaxIncomingStreams  = 4096
 	defaultUDPIdleTimeout      = 60 * time.Second
 )
-
-type udpForwardingRedundancyMultipliers struct {
-	WriteTo     int
-	SendMessage int
-}
-
-func getUDPForwardingRedundancyMultipliers(c *serverConfig) (udpForwardingRedundancyMultipliers, error) {
-	r := c.UDPForwardingRedundancy
-	if err := validateUDPForwardingRedundancyMultiplier("multiplier", r.Multiplier); err != nil {
-		return udpForwardingRedundancyMultipliers{}, err
-	}
-	if err := validateUDPForwardingRedundancyMultiplier("writeToMultiplier", r.WriteToMultiplier); err != nil {
-		return udpForwardingRedundancyMultipliers{}, err
-	}
-	if err := validateUDPForwardingRedundancyMultiplier("sendMessageMultiplier", r.SendMessageMultiplier); err != nil {
-		return udpForwardingRedundancyMultipliers{}, err
-	}
-
-	if !r.Enabled {
-		return udpForwardingRedundancyMultipliers{WriteTo: 1, SendMessage: 1}, nil
-	}
-
-	multipliers := udpForwardingRedundancyMultipliers{WriteTo: 1, SendMessage: 1}
-	if r.Multiplier != nil {
-		multipliers.WriteTo = *r.Multiplier
-		multipliers.SendMessage = *r.Multiplier
-	}
-	if r.WriteToMultiplier != nil {
-		multipliers.WriteTo = *r.WriteToMultiplier
-	}
-	if r.SendMessageMultiplier != nil {
-		multipliers.SendMessage = *r.SendMessageMultiplier
-	}
-	return multipliers, nil
-}
-
-// getUDPForwardingRedundancyExcludePort returns the remote ports that skip UDP redundancy, or nil for none
-func getUDPForwardingRedundancyExcludePort(c *serverConfig) (func(port uint16) bool, error) {
-	r := c.UDPForwardingRedundancy
-	if !r.Enabled || r.ExcludePorts == "" {
-		return nil, nil
-	}
-	ports := eUtils.ParsePortUnion(r.ExcludePorts)
-	if ports == nil {
-		return nil, fmt.Errorf("udpForwardingRedundancy.excludePorts: invalid port union")
-	}
-	return ports.Contains, nil
-}
-
-func validateUDPForwardingRedundancyMultiplier(field string, multiplier *int) error {
-	if multiplier == nil {
-		return nil
-	}
-	if *multiplier < 1 || *multiplier > 100 {
-		return fmt.Errorf("udpForwardingRedundancy.%s must be between 1 and 100", field)
-	}
-	return nil
-}
 
 func (n *Hysteria2node) getTLSConfig(config *conf.Options) (*server.TLSConfig, error) {
 	if config.CertConfig == nil {
@@ -290,19 +234,31 @@ func (n *Hysteria2node) getOutboundConfig(c *serverConfig) (server.Outbound, err
 
 	if c.ACL.File != "" {
 		hasACL = true
-		acl, err := outbounds.NewACLEngineFromFile(c.ACL.File, obs, gLoader)
+		bs, err := os.ReadFile(c.ACL.File)
 		if err != nil {
 			return nil, err
 		}
-		uOb = acl
+		rules, err := acl.TranslateText(string(bs), "")
+		if err != nil {
+			return nil, err
+		}
+		engine, err := outbounds.NewACLEngine(rules, obs, gLoader)
+		if err != nil {
+			return nil, err
+		}
+		uOb = engine
 	} else if len(c.ACL.Inline) > 0 {
 		n.Logger.Debug("found ACL Inline:", zap.Strings("Inline", c.ACL.Inline))
 		hasACL = true
-		acl, err := outbounds.NewACLEngineFromString(strings.Join(c.ACL.Inline, "\n"), obs, gLoader)
+		rules, err := acl.TranslateText(strings.Join(c.ACL.Inline, "\n"), "")
 		if err != nil {
 			return nil, err
 		}
-		uOb = acl
+		engine, err := outbounds.NewACLEngine(rules, obs, gLoader)
+		if err != nil {
+			return nil, err
+		}
+		uOb = engine
 	} else {
 		// No ACL, use the first outbound
 		uOb = obs[0].Outbound
@@ -458,14 +414,6 @@ func (n *Hysteria2node) getHyConfig(info *panel.NodeInfo, config *conf.Options, 
 	if err != nil {
 		return nil, err
 	}
-	udpForwardingRedundancyMultipliers, err := getUDPForwardingRedundancyMultipliers(c)
-	if err != nil {
-		return nil, err
-	}
-	udpForwardingRedundancyExcludePort, err := getUDPForwardingRedundancyExcludePort(c)
-	if err != nil {
-		return nil, err
-	}
 	statelessResetKey, err := loadStatelessResetKey(config.Hysteria2ConfigPath, n.Tag)
 	if err != nil {
 		n.Logger.Warn("persistent stateless reset key unavailable, using a random key", zap.Error(err))
@@ -481,16 +429,13 @@ func (n *Hysteria2node) getHyConfig(info *panel.NodeInfo, config *conf.Options, 
 			Type:       c.Congestion.Type,
 			BBRProfile: c.Congestion.BBRProfile,
 		},
-		BandwidthConfig:                          *n.getBandwidthConfig(info),
-		IgnoreClientBandwidth:                    info.Hysteria2.Ignore_Client_Bandwidth,
-		DisableUDP:                               c.DisableUDP,
-		UDPIdleTimeout:                           c.UDPIdleTimeout,
-		UDPForwardingRedundancyWriteToMultiplier: udpForwardingRedundancyMultipliers.WriteTo,
-		UDPForwardingRedundancySendMessageMultiplier: udpForwardingRedundancyMultipliers.SendMessage,
-		UDPForwardingRedundancyExcludePort:           udpForwardingRedundancyExcludePort,
-		EventLogger:                                  n.EventLogger,
-		TrafficLogger:                                n.TrafficLogger,
-		MasqHandler:                                  Masq,
+		BandwidthConfig:       *n.getBandwidthConfig(info),
+		IgnoreClientBandwidth: info.Hysteria2.Ignore_Client_Bandwidth,
+		DisableUDP:            c.DisableUDP,
+		UDPIdleTimeout:        c.UDPIdleTimeout,
+		EventLogger:           n.EventLogger,
+		TrafficLogger:         n.TrafficLogger,
+		MasqHandler:           Masq,
 	}, nil
 }
 

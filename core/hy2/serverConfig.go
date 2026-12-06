@@ -10,26 +10,25 @@ import (
 )
 
 type serverConfig struct {
-	Listen                  string                              `mapstructure:"listen"`
-	Obfs                    serverConfigObfs                    `mapstructure:"obfs"`
-	TLS                     *serverConfigTLS                    `mapstructure:"tls"`
-	ACME                    *serverConfigACME                   `mapstructure:"acme"`
-	QUIC                    serverConfigQUIC                    `mapstructure:"quic"`
-	Bandwidth               serverConfigBandwidth               `mapstructure:"bandwidth"`
-	Congestion              serverConfigCongestion              `mapstructure:"congestion"`
-	IgnoreClientBandwidth   bool                                `mapstructure:"ignoreClientBandwidth"`
-	SpeedTest               bool                                `mapstructure:"speedTest"`
-	DisableUDP              bool                                `mapstructure:"disableUDP"`
-	UDPIdleTimeout          time.Duration                       `mapstructure:"udpIdleTimeout"`
-	UDPForwardingRedundancy serverConfigUDPForwardingRedundancy `mapstructure:"udpForwardingRedundancy"`
-	Auth                    serverConfigAuth                    `mapstructure:"auth"`
-	Resolver                serverConfigResolver                `mapstructure:"resolver"`
-	Sniff                   serverConfigSniff                   `mapstructure:"sniff"`
-	ACL                     serverConfigACL                     `mapstructure:"acl"`
-	Outbounds               []serverConfigOutboundEntry         `mapstructure:"outbounds"`
-	TrafficStats            serverConfigTrafficStats            `mapstructure:"trafficStats"`
-	Masquerade              serverConfigMasquerade              `mapstructure:"masquerade"`
-	Mimic                   serverConfigMimic                   `mapstructure:"mimic"`
+	Listen                string                      `mapstructure:"listen"`
+	Obfs                  serverConfigObfs            `mapstructure:"obfs"`
+	TLS                   *serverConfigTLS            `mapstructure:"tls"`
+	ACME                  *serverConfigACME           `mapstructure:"acme"`
+	QUIC                  serverConfigQUIC            `mapstructure:"quic"`
+	Bandwidth             serverConfigBandwidth       `mapstructure:"bandwidth"`
+	Congestion            serverConfigCongestion      `mapstructure:"congestion"`
+	IgnoreClientBandwidth bool                        `mapstructure:"ignoreClientBandwidth"`
+	SpeedTest             bool                        `mapstructure:"speedTest"`
+	DisableUDP            bool                        `mapstructure:"disableUDP"`
+	UDPIdleTimeout        time.Duration               `mapstructure:"udpIdleTimeout"`
+	Auth                  serverConfigAuth            `mapstructure:"auth"`
+	Resolver              serverConfigResolver        `mapstructure:"resolver"`
+	Sniff                 serverConfigSniff           `mapstructure:"sniff"`
+	ACL                   serverConfigACL             `mapstructure:"acl"`
+	Outbounds             []serverConfigOutboundEntry `mapstructure:"outbounds"`
+	TrafficStats          serverConfigTrafficStats    `mapstructure:"trafficStats"`
+	Masquerade            serverConfigMasquerade      `mapstructure:"masquerade"`
+	Mimic                 serverConfigMimic           `mapstructure:"mimic"`
 }
 
 // serverConfigMimic disguises the node's UDP as TCP with Mimic (https://github.com/hack3ric/mimic),
@@ -40,15 +39,6 @@ type serverConfigMimic struct {
 	XDPMode   string   `mapstructure:"xdpMode"`
 	Path      string   `mapstructure:"path"`
 	ExtraArgs []string `mapstructure:"extraArgs"`
-}
-
-type serverConfigUDPForwardingRedundancy struct {
-	Enabled               bool `mapstructure:"enabled"`
-	Multiplier            *int `mapstructure:"multiplier"`
-	WriteToMultiplier     *int `mapstructure:"writeToMultiplier"`
-	SendMessageMultiplier *int `mapstructure:"sendMessageMultiplier"`
-	// ExcludePorts lists remote UDP ports (port union, e.g. "53,123,3478-3481") whose packets are sent only once
-	ExcludePorts string `mapstructure:"excludePorts"`
 }
 
 type serverConfigObfsSalamander struct {

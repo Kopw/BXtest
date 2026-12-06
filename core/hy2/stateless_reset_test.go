@@ -49,25 +49,3 @@ func TestLoadStatelessResetKey(t *testing.T) {
 		t.Fatal("invalid secret should fail")
 	}
 }
-
-func TestGetUDPForwardingRedundancyExcludePort(t *testing.T) {
-	c := &serverConfig{UDPForwardingRedundancy: serverConfigUDPForwardingRedundancy{Enabled: true, ExcludePorts: "53,123,3478-3481"}}
-	exclude, err := getUDPForwardingRedundancyExcludePort(c)
-	if err != nil || exclude == nil {
-		t.Fatalf("exclude is nil=%v err=%v", exclude == nil, err)
-	}
-	for port, want := range map[uint16]bool{53: true, 123: true, 3478: true, 3481: true, 3482: false, 3659: false, 27015: false} {
-		if exclude(port) != want {
-			t.Errorf("port %d excluded=%v, want %v", port, !want, want)
-		}
-	}
-
-	c.UDPForwardingRedundancy.ExcludePorts = "53,abc"
-	if _, err := getUDPForwardingRedundancyExcludePort(c); err == nil {
-		t.Error("invalid port union should fail")
-	}
-	c.UDPForwardingRedundancy = serverConfigUDPForwardingRedundancy{ExcludePorts: "53"}
-	if exclude, err := getUDPForwardingRedundancyExcludePort(c); exclude != nil || err != nil {
-		t.Error("disabled redundancy should exclude nothing")
-	}
-}
