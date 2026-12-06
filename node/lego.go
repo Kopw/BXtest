@@ -18,7 +18,7 @@ import (
 	"github.com/go-acme/lego/v4/certificate"
 	"github.com/go-acme/lego/v4/challenge/http01"
 	"github.com/go-acme/lego/v4/challenge/tlsalpn01"
-	"github.com/go-acme/lego/v4/providers/dns"
+	"github.com/go-acme/lego/v4/providers/dns/cloudflare"
 	"github.com/go-acme/lego/v4/registration"
 
 	"github.com/InazumaV/V2bX/common/file"
@@ -84,7 +84,12 @@ func (l *Lego) SetProvider() error {
 		for k, v := range l.config.DNSEnv {
 			os.Setenv(k, v)
 		}
-		p, err := dns.NewDNSChallengeProviderByName(l.config.Provider)
+		// Only Cloudflare is linked in: the generic provider registry pulls in every DNS
+		// provider SDK (AWS, Google Cloud, Azure, ...) and roughly doubles the binary.
+		if !strings.EqualFold(l.config.Provider, "cloudflare") {
+			return fmt.Errorf("dns challenge provider %q is not built in, only cloudflare", l.config.Provider)
+		}
+		p, err := cloudflare.NewDNSProvider()
 		if err != nil {
 			return fmt.Errorf("create dns challenge provider error: %s", err)
 		}
