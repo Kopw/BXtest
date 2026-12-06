@@ -10,7 +10,8 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
-func (p *Conf) Watch(filePath, sDnsPath string, reload func()) error {
+// Watch reloads when the BXtest config or any of the extra files (e.g. the mihomo YAML) change.
+func (p *Conf) Watch(filePath string, extra []string, reload func()) error {
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
 		return fmt.Errorf("new watcher error: %s", err)
@@ -30,12 +31,7 @@ func (p *Conf) Watch(filePath, sDnsPath string, reload func()) error {
 				pre = time.Now()
 				go func() {
 					time.Sleep(5 * time.Second)
-					switch filepath.Base(strings.TrimSuffix(e.Name, "~")) {
-					case filepath.Base(sDnsPath):
-						log.Println("DNS file changed, reloading...")
-					default:
-						log.Println("config file changed, reloading...")
-					}
+					log.Printf("%s changed, reloading...", filepath.Base(strings.TrimSuffix(e.Name, "~")))
 					*p = *New()
 					err := p.LoadFromPath(filePath)
 					if err != nil {
@@ -55,10 +51,12 @@ func (p *Conf) Watch(filePath, sDnsPath string, reload func()) error {
 	if err != nil {
 		return fmt.Errorf("watch file error: %s", err)
 	}
-	if sDnsPath != "" {
-		err = watcher.Add(sDnsPath)
-		if err != nil {
-			return fmt.Errorf("watch dns file error: %s", err)
+	for _, f := range extra {
+		if f == "" {
+			continue
+		}
+		if err = watcher.Add(f); err != nil {
+			return fmt.Errorf("watch %s error: %s", f, err)
 		}
 	}
 	return nil

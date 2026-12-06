@@ -83,9 +83,14 @@ func serverHandle(_ *cobra.Command, _ []string) {
 		return
 	}
 	log.Info("Nodes started")
-	sdns := os.Getenv("SING_DNS_PATH")
+	var watchFiles []string
+	for _, cc := range c.CoresConfig {
+		if cc.MihomoConfig != nil {
+			watchFiles = append(watchFiles, cc.MihomoConfig.ConfigPath)
+		}
+	}
 	if watch {
-		err = c.Watch(config, sdns, func() {
+		err = c.Watch(config, watchFiles, func() {
 			nodes.Close()
 			err = vc.Close()
 			if err != nil {
