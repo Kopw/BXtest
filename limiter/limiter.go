@@ -152,11 +152,16 @@ func (l *Limiter) CheckLimit(taguuid string, ip string, isTcp bool, noSSUDP bool
 	}
 	if noSSUDP {
 		// Store online user for device limit
-		newipMap := new(sync.Map)
-		newipMap.Store(ip, uid)
 		aliveIp := l.AliveList[uid]
+		// Only allocate the per-user IP map the first time the user is seen.
+		v, loaded := l.UserOnlineIP.Load(taguuid)
+		if !loaded {
+			newipMap := new(sync.Map)
+			newipMap.Store(ip, uid)
+			v, loaded = l.UserOnlineIP.LoadOrStore(taguuid, newipMap)
+		}
 		// If any device is online
-		if v, loaded := l.UserOnlineIP.LoadOrStore(taguuid, newipMap); loaded {
+		if loaded {
 			oldipMap := v.(*sync.Map)
 			// If this is a new ip
 			if _, loaded := oldipMap.LoadOrStore(ip, uid); !loaded {
@@ -187,13 +192,12 @@ func (l *Limiter) CheckLimit(taguuid string, ip string, isTcp bool, noSSUDP bool
 
 	limit := int64(determineSpeedLimit(nodeLimit, userLimit)) * 1000000 / 8 // If you need the Speed limit
 	if limit > 0 {
-		Bucket = ratelimit.NewBucketWithQuantum(time.Second, limit, limit) // Byte/s
-		if v, ok := l.SpeedLimiter.LoadOrStore(taguuid, Bucket); ok {
+		if v, ok := l.SpeedLimiter.Load(taguuid); ok {
 			return v.(*ratelimit.Bucket), false
-		} else {
-			l.SpeedLimiter.Store(taguuid, Bucket)
-			return Bucket, false
 		}
+		Bucket = ratelimit.NewBucketWithQuantum(time.Second, limit, limit) // Byte/s
+		v, _ := l.SpeedLimiter.LoadOrStore(taguuid, Bucket)
+		return v.(*ratelimit.Bucket), false
 	} else {
 		return nil, false
 	}
