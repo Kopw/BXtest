@@ -1,3 +1,5 @@
+github.com/Kopw/mihomo_mod v0.0.0-20261206180041-f583d53ee1d2 h1:b0gDZHt/yG9ZCoy7PeMtaasWTOhe0iyuatNoSfXuXmc=
+github.com/Kopw/mihomo_mod v0.0.0-20261206180041-f583d53ee1d2/go.mod h1:Hlv3FJhuInvgHLuaSRkBpn5+at5eFS5QlybKlZ5RJP4=
 github.com/RyuaNerin/go-krypto v1.3.0 h1:smavTzSMAx8iuVlGb4pEwl9MD2qicqMzuXR2QWp2/Pg=
 github.com/RyuaNerin/go-krypto v1.3.0/go.mod h1:9R9TU936laAIqAmjcHo/LsaXYOZlymudOAxjaBf62UM=
 github.com/RyuaNerin/testingutil v0.1.0 h1:IYT6JL57RV3U2ml3dLHZsVtPOP6yNK7WUVdzzlpNrss=

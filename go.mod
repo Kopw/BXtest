@@ -154,4 +154,4 @@ require (
 	gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c // indirect
 )
 
-replace github.com/metacubex/mihomo => ../mihomo_mod
+replace github.com/metacubex/mihomo => github.com/Kopw/mihomo_mod v0.0.0-20261206180041-f583d53ee1d2
