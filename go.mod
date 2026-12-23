@@ -157,3 +157,4 @@ require (
 replace github.com/metacubex/mihomo => github.com/Kopw/mihomo_mod v0.0.0-20261223052124-00932babcde3
 
 replace github.com/metacubex/quic-go => ./third_party/quic-go
+replace github.com/metacubex/sing-quic => ./third_party/sing-quic
