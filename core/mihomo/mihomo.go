@@ -142,6 +142,10 @@ func (m *Mihomo) AddNode(tag string, info *panel.NodeInfo, config *conf.Options)
 		if obfs != "" && obfsPassword == "" { // panel shorthand: obfs holds the salamander password
 			obfs, obfsPassword = "salamander", h.ObfsType
 		}
+		bbrProfile := t.BBRProfile
+		if h.BBRProfile != "" {
+			bbrProfile = h.BBRProfile
+		}
 		hl, err := sing_hysteria2.New(LC.Hysteria2Server{
 			Enable:                         true,
 			Listen:                         addr,
@@ -155,12 +159,13 @@ func (m *Mihomo) AddNode(tag string, info *panel.NodeInfo, config *conf.Options)
 			IgnoreClientBandwidth:          h.Ignore_Client_Bandwidth,
 			Masquerade:                     t.Masquerade,
 			CWND:                           t.CWND,
-			BBRProfile:                     t.BBRProfile,
+			BBRProfile:                     bbrProfile,
 			UdpMTU:                         t.UdpMTU,
 			InitialStreamReceiveWindow:     t.InitialStreamReceiveWindow,
 			MaxStreamReceiveWindow:         t.MaxStreamReceiveWindow,
 			InitialConnectionReceiveWindow: t.InitialConnectionReceiveWindow,
 			MaxConnectionReceiveWindow:     t.MaxConnectionReceiveWindow,
+			DisablePathMTUDiscovery:        t.DisablePathMTUDiscovery,
 		}, lc, tunnel.Tunnel, additions...)
 		if err != nil {
 			return fmt.Errorf("listen hysteria2 %s: %w", addr, err)

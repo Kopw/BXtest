@@ -34,6 +34,7 @@ type Hysteria2Tuning struct {
 	MaxStreamReceiveWindow         uint64 `json:"MaxStreamReceiveWindow"`
 	InitialConnectionReceiveWindow uint64 `json:"InitialConnectionReceiveWindow"`
 	MaxConnectionReceiveWindow     uint64 `json:"MaxConnectionReceiveWindow"`
+	DisablePathMTUDiscovery        bool   `json:"DisablePathMTUDiscovery"`
 }
 
 func NewMihomoOptions() *MihomoOptions {

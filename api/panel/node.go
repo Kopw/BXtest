@@ -137,6 +137,7 @@ type Hysteria2Node struct {
 	DownMbps                int    `json:"down_mbps"`
 	ObfsType                string `json:"obfs"`
 	ObfsPassword            string `json:"obfs-password"`
+	BBRProfile              string `json:"bbr_profile"`
 }
 
 type RawDNS struct {
